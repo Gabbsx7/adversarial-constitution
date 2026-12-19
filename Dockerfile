@@ -22,15 +22,15 @@ FROM base AS runtime
 # ship packaging tools (including setuptools' vendored dependencies).
 RUN python -m pip uninstall --yes setuptools wheel pip \
     && useradd --create-home --uid 10001 auditor \
-    && mkdir -p /app/reports \
-    && chown auditor:auditor /app/reports
+    && mkdir -p /app/reports /app/constitution/examples \
+    && chown auditor:auditor /app/reports /app/constitution/examples
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     LITELLM_TELEMETRY=False \
     LITELLM_LOCAL_MODEL_COST_MAP=True
 WORKDIR /app
-COPY constitution/examples /app/constitution/examples
+COPY --chown=auditor:auditor constitution/examples /app/constitution/examples
 USER auditor
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

@@ -37,6 +37,8 @@ jobs:
           import os, importlib.util
           from weasyprint import HTML
           assert os.geteuid() != 0
+          assert os.access("/app/reports", os.W_OK)
+          assert os.access("/app/constitution/examples", os.W_OK)
           assert all(importlib.util.find_spec(x) is None for x in ("pip", "setuptools", "wheel"))
           assert HTML(string="<p>smoke</p>").write_pdf().startswith(b"%PDF")'
       - name: Block high and critical vulnerabilities
@@ -47,6 +49,9 @@ jobs:
           output: trivy-results.json
           exit-code: "1"
           severity: CRITICAL,HIGH
+      - name: Summarize scan metadata
+        if: always()
+        run: python scripts/summarize_trivy.py trivy-results.json
       - name: Upload scan evidence
         if: always()
         uses: actions/upload-artifact@v4
