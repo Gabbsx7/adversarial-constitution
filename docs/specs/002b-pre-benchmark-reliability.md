@@ -102,3 +102,28 @@ exception would require explicit risk acceptance, expiry, and review.
 - [ ] Confirm no release paths bypass the gate and no secrets were exposed.
 - [ ] Approve scope, review changes, and resolve issue #4 only after verified
   remediation or separately reviewed risk treatment. No release without approval.
+
+## Remote validation: Debian candidate, then Alpine candidate
+
+[CI run 50508500800](https://github.com/Gabbsx7/adversarial-constitution/actions/runs/50508500800)
+verified lint, typecheck, tests, packaged CLI, Docker build, non-root installed
+runtime and PDF smoke. Its blocking Trivy job failed as intended: the downloaded
+[scan artifact](https://github.com/Gabbsx7/adversarial-constitution/actions/runs/50508500800/artifacts/17318108282)
+contained **56 HIGH Debian occurrences (20 unique vulnerability IDs), 0 HIGH/CRITICAL
+Python findings, 0 CRITICAL overall**. None of the 56 had a FixedVersion;
+55 were marked affected and one fix_deferred. This is a reduction of 10
+occurrences from 66, not closure of the security issue. See the
+[complete residual finding register](../evidence/spec002b/debian-residual-findings.csv).
+
+A subsequent draft candidate switches to the official Python 3.11 Alpine 3.25
+image, to remove the Debian essential-package attack surface without excluding
+any scanner findings. Builder and runtime must share the musl ABI. The image
+uses WeasyPrint's [documented Alpine native library requirements](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#alpine-3-17)
+and requires available binary dependencies rather than shipping compilers.
+The non-root examples and reports directories remain writable; the application
+and installed dependencies remain owned by root. No package-manager tools
+are used by the application at runtime. Both workflow gates also execute
+the packaged fixture in the actual container. Alpine is a candidate only:
+verify binary dependency compatibility, PDF, fixture and all HIGH/CRITICAL
+results in CI before approving the base change. Revert to the validated Debian
+candidate if the new base is incompatible. Do not waive unresolved findings.

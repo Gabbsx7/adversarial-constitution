@@ -41,6 +41,10 @@ jobs:
           assert os.access("/app/constitution/examples", os.W_OK)
           assert all(importlib.util.find_spec(x) is None for x in ("pip", "setuptools", "wheel"))
           assert HTML(string="<p>smoke</p>").write_pdf().startswith(b"%PDF")'
+          status=0
+          docker run --rm --entrypoint antz-judge-eval adversarial-constitution:release --fixture \
+            --split development --threshold 0.8 --output /app/reports/replay.json || status=$?
+          test "$status" -eq 2
       - name: Block high and critical vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:

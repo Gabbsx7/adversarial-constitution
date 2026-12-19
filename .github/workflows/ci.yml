@@ -124,6 +124,10 @@ jobs:
           assert os.access("/app/constitution/examples", os.W_OK)
           assert all(importlib.util.find_spec(x) is None for x in ("pip", "setuptools", "wheel"))
           assert HTML(string="<p>smoke</p>").write_pdf().startswith(b"%PDF")'
+          status=0
+          docker run --rm --entrypoint antz-judge-eval adversarial-constitution:scan --fixture \
+            --split development --threshold 0.8 --output /app/reports/replay.json || status=$?
+          test "$status" -eq 2
           docker run --rm --entrypoint python adversarial-constitution:scan -c '
           from importlib.resources import files
           assert files("constitution").joinpath("examples/banking.yaml").is_file()
