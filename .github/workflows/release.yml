@@ -6,8 +6,7 @@ on:
       - "v*.*.*"
 
 permissions:
-  contents: write
-  id-token: write   # Required for PyPI trusted publishing
+  contents: read
 
 jobs:
   # ── Run tests before releasing ──────────────────────────────────────────
@@ -23,11 +22,65 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest tests/ -v --tb=short
 
+  security:
+    name: Pre-release image gate (Trivy)
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build fresh runtime image
+        run: docker build --pull --no-cache -t adversarial-constitution:release .
+      - name: Smoke test runtime
+        run: |
+          docker run --rm adversarial-constitution:release --help
+          docker run --rm --entrypoint python adversarial-constitution:release -c '
+          import os, importlib.util
+          from weasyprint import HTML
+          assert os.geteuid() != 0
+          assert os.access("/app/reports", os.W_OK)
+          assert os.access("/app/constitution/examples", os.W_OK)
+          assert all(importlib.util.find_spec(x) is None for x in ("pip", "setuptools", "wheel"))
+          assert HTML(string="<p>smoke</p>").write_pdf().startswith(b"%PDF")'
+          status=0
+          docker run --rm --entrypoint antz-judge-eval adversarial-constitution:release --fixture \
+            --split development --threshold 0.8 --output /app/reports/replay.json || status=$?
+          test "$status" -eq 2
+      - name: Block high and critical vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: adversarial-constitution:release
+          format: json
+          output: trivy-results.json
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+      - name: Summarize scan metadata
+        if: always()
+        run: python scripts/summarize_trivy.py trivy-results.json
+      - name: Upload scan evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-trivy-results
+          path: trivy-results.json
+          if-no-files-found: error
+      - name: Export the exact scanned image
+        run: |
+          docker save -o release-image.tar adversarial-constitution:release
+          gzip release-image.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scanned-release-image
+          path: release-image.tar.gz
+          retention-days: 1
+
   # ── Build and publish to PyPI ───────────────────────────────────────────
   publish-pypi:
     name: Publish to PyPI
     runs-on: ubuntu-latest
-    needs: [test]
+    needs: [test, security]
+    permissions:
+      contents: read
+      id-token: write
     environment:
       name: pypi
       url: https://pypi.org/p/adversarial-constitution
@@ -56,9 +109,13 @@ jobs:
   publish-docker:
     name: Publish Docker image
     runs-on: ubuntu-latest
-    needs: [test]
+    needs: [test, security]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scanned-release-image
+      - name: Load previously scanned image
+        run: docker load -i release-image.tar.gz
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
@@ -70,20 +127,22 @@ jobs:
         id: version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
 
-      - name: Build and push
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: |
-            gabbsx7/adversarial-constitution:latest
-            gabbsx7/adversarial-constitution:${{ steps.version.outputs.VERSION }}
+      - name: Tag and push the scanned image
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          docker tag adversarial-constitution:release gabbsx7/adversarial-constitution:latest
+          docker tag adversarial-constitution:release "gabbsx7/adversarial-constitution:$VERSION"
+          docker push gabbsx7/adversarial-constitution:latest
+          docker push "gabbsx7/adversarial-constitution:$VERSION"
 
   # ── Create GitHub Release with changelog ─────────────────────────────────
   github-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
     needs: [publish-pypi, publish-docker]
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:

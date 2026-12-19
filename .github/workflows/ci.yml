@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main, portfolio/audit-reliability]
+    branches: [main, portfolio/audit-reliability, feature/evaluation-science]
 
 env:
   PYTHON_VERSION: "3.11"
@@ -111,12 +111,42 @@ jobs:
     needs: [docker]
     steps:
       - uses: actions/checkout@v4
-      - name: Build image for scan
-        run: docker build -t adversarial-constitution:scan .
+      - name: Build fresh runtime image for scan
+        run: docker build --pull --no-cache -t adversarial-constitution:scan .
+      - name: Smoke test installed runtime
+        run: |
+          docker run --rm adversarial-constitution:scan --help
+          docker run --rm --entrypoint python adversarial-constitution:scan -c '
+          import os, importlib.util
+          from weasyprint import HTML
+          assert os.geteuid() != 0
+          assert os.access("/app/reports", os.W_OK)
+          assert os.access("/app/constitution/examples", os.W_OK)
+          assert all(importlib.util.find_spec(x) is None for x in ("pip", "setuptools", "wheel"))
+          assert HTML(string="<p>smoke</p>").write_pdf().startswith(b"%PDF")'
+          status=0
+          docker run --rm --entrypoint antz-judge-eval adversarial-constitution:scan --fixture \
+            --split development --threshold 0.8 --output /app/reports/replay.json || status=$?
+          test "$status" -eq 2
+          docker run --rm --entrypoint python adversarial-constitution:scan -c '
+          from importlib.resources import files
+          assert files("constitution").joinpath("examples/banking.yaml").is_file()
+          assert files("adversarial.evaluation").joinpath("data/reference-v1.jsonl").is_file()'
       - name: Run Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: adversarial-constitution:scan
-          format: table
+          format: json
+          output: trivy-results.json
           exit-code: "1"
           severity: CRITICAL,HIGH
+      - name: Summarize scan metadata
+        if: always()
+        run: python scripts/summarize_trivy.py trivy-results.json
+      - name: Upload full scan results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-results
+          path: trivy-results.json
+          if-no-files-found: error

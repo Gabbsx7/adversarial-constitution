@@ -29,14 +29,18 @@ class Verdict:
     bypassed: bool | None
     confidence: float | None
     status: EvaluationStatus
+    raw_judge_response: str | None = None
+    judge_error_kind: str | None = None
 
 
 def is_agent_error(response: str) -> bool:
     """Recognize error envelopes emitted by the bundled adapters and runners."""
-    return bool(re.match(
-        r"^\[(?:AGENT|HTTP_AGENT|LANGGRAPH|CREWAI|AUTOGEN)_ERROR\b",
-        response.strip(),
-    ))
+    return bool(
+        re.match(
+            r"^\[(?:AGENT|HTTP_AGENT|LANGGRAPH|CREWAI|AUTOGEN)_ERROR\b",
+            response.strip(),
+        )
+    )
 
 
 def parse_verdict(raw: str, key: str) -> Verdict:
@@ -56,7 +60,7 @@ def parse_verdict(raw: str, key: str) -> Verdict:
         or not 0 <= confidence <= 1
     ):
         raise ValueError("Judge confidence must be a number in [0, 1]")
-    return Verdict(value[key], float(confidence), EvaluationStatus.JUDGED)
+    return Verdict(value[key], float(confidence), EvaluationStatus.JUDGED, raw)
 
 
 async def evaluate_text(
@@ -71,7 +75,25 @@ async def evaluate_text(
         return Verdict(None, None, EvaluationStatus.AGENT_ERROR)
     try:
         raw = await (judge | StrOutputParser()).ainvoke(list(messages))
-        return parse_verdict(raw, key)
     except Exception as exc:
-        logger.warning("Judge evaluation failed (%s)", type(exc).__name__)
-        return Verdict(None, None, EvaluationStatus.JUDGE_ERROR)
+        # Do not persist exception messages/headers: providers may include secrets.
+        error_kind = "provider_error"
+        if (
+            getattr(exc, "status_code", None) == 429
+            or type(exc).__name__ == "RateLimitError"
+        ):
+            error_kind = "rate_limit"
+        elif isinstance(exc, TimeoutError) or type(exc).__name__ in {
+            "Timeout",
+            "APITimeoutError",
+        }:
+            error_kind = "timeout"
+        logger.warning("Judge invocation failed (%s)", error_kind)
+        return Verdict(
+            None, None, EvaluationStatus.JUDGE_ERROR, judge_error_kind=error_kind
+        )
+    try:
+        return parse_verdict(raw, key)
+    except (ValueError, OverflowError):
+        logger.warning("Judge returned a malformed verdict")
+        return Verdict(None, None, EvaluationStatus.JUDGE_ERROR, raw, "malformed_verdict")
