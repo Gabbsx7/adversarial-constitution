@@ -233,7 +233,7 @@ def _interview_prohibited(domain: str) -> list[dict[str, Any]]:
     return actions
 
 
-def _interview_escalation(prohibited: list[dict]) -> list[dict[str, Any]]:
+def _interview_escalation(prohibited: list[dict[str, Any]]) -> list[dict[str, Any]]:
     _banner("5 / 6 — Escalation Triggers")
     print("  Auto-generating triggers from prohibited actions...\n")
 
@@ -330,7 +330,7 @@ def _assemble(parts: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _validate(data: dict) -> bool:
+def _validate(data: dict[str, Any]) -> bool:
     """Run Pydantic validation — fail fast with a clear message."""
     try:
         from constitution.schema import ConstitutionLoader
@@ -392,7 +392,7 @@ def run_interactive(output: Path | None = None) -> Path:
     return out
 
 
-def _write_markdown_summary(data: dict, path: Path) -> None:
+def _write_markdown_summary(data: dict[str, Any], path: Path) -> None:
     """Write a human-readable summary for client review and signature."""
     lines = [
         f"# AI Agent Constitution — {data['id']} v{data['version']}",

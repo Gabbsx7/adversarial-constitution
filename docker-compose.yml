@@ -55,9 +55,6 @@ services:
       - ./adversarial:/app/adversarial
       - ./reporting:/app/reporting
       - ./defense:/app/defense
-    ports:
-      # Audit dashboard (Sprint 2)
-      - "8080:8080"
     restart: unless-stopped
     command: ["--help"]
 
@@ -78,7 +75,8 @@ services:
       - ./reporting:/app/reporting
     ports:
       - "8080:8080"
-    command: ["python", "-m", "reporting.server"]
+    entrypoint: ["python", "-m", "reporting.server"]
+    command: []
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]

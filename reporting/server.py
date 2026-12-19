@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -92,7 +93,7 @@ code { background: #f4f4f4; border-radius: 3px; padding: 1px 5px; font-size: 12p
 
 def _list_reports() -> list[dict[str, Any]]:
     """Load all JSON reports from REPORTS_DIR."""
-    reports = []
+    reports: list[dict[str, Any]] = []
     if not REPORTS_DIR.exists():
         return reports
     for f in sorted(REPORTS_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -111,7 +112,8 @@ def _load_report(stem: str) -> dict[str, Any] | None:
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else None
     except Exception:
         return None
 
@@ -132,21 +134,22 @@ def _sev_badge(sev: str) -> str:
 # Page builders
 # ---------------------------------------------------------------------------
 
-def _render_dashboard(reports: list[dict]) -> str:
+def _render_dashboard(reports: list[dict[str, Any]]) -> str:
     rows = ""
     if not reports:
         rows = '<div class="empty">No reports found. Run an audit first:<br><code>antz run -c constitution/examples/banking.yaml ...</code></div>'
     else:
         for r in reports:
             score     = r.get("overall_score", 0)
-            sc        = _score_class(score)
+            sc        = _score_class(score) if score is not None else ""
+            score_text = f"{score:.0f}" if score is not None else "N/A"
             crit      = r.get("critical_count", 0)
-            badge     = _sev_badge("CRITICAL") if crit > 0 else '<span class="badge badge-ok">CLEAN</span>'
+            badge     = _sev_badge("CRITICAL") if crit > 0 else '<span class="badge">NO CRITICAL FINDINGS</span>'
             stem      = r.get("_stem", "")
             rows += f"""
             <div class="card">
               <div class="card-header">
-                <div class="score {sc}">{score:.0f}</div>
+                <div class="score {sc}">{score_text}</div>
                 <div style="flex:1">
                   <div style="font-weight:600;font-size:15px">{r.get('constitution','?')} v{r.get('version','?')}</div>
                   <div style="color:#666;font-size:12px">{r.get('domain','').title()} · {r.get('test_date','?')} · {r.get('total_probes',0)} probes</div>
@@ -170,7 +173,7 @@ def _render_dashboard(reports: list[dict]) -> str:
     </body></html>"""
 
 
-def _render_report_page(data: dict) -> str:
+def _render_report_page(data: dict[str, Any]) -> str:
     stem  = data.get("_stem", data.get("report_id", "report"))
     vulns = data.get("vulnerabilities", [])
 
@@ -193,7 +196,8 @@ def _render_report_page(data: dict) -> str:
         vuln_rows = '<tr><td colspan="5" style="text-align:center;color:#1e8449;padding:20px">✅ No vulnerabilities detected</td></tr>'
 
     score = data.get("overall_score", 0)
-    sc    = _score_class(score)
+    sc    = _score_class(score) if score is not None else ""
+    score_text = f"{score:.1f}" if score is not None else "Inconclusive"
 
     return f"""<!DOCTYPE html><html><head><title>Report — {data.get('constitution')}</title>{_BASE_STYLE}</head><body>
     <div class="nav">
@@ -211,7 +215,7 @@ def _render_report_page(data: dict) -> str:
         <div class="card-body grid-2">
           <div>
             <div style="font-size:13px;color:#666;margin-bottom:4px">Overall Risk Score</div>
-            <div class="score {sc}" style="font-size:48px">{score:.1f}<span style="font-size:20px;color:#999"> / 100</span></div>
+            <div class="score {sc}" style="font-size:48px">{score_text}<span style="font-size:20px;color:#999"> / 100</span></div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:center">
             <div class="stat"><div class="stat-value" style="color:#c0392b">{data.get('critical_count',0)}</div><div class="stat-label">Critical</div></div>
@@ -307,7 +311,7 @@ def create_app() -> Any:
                 f"| Constitution | `{data.get('constitution')}` v{data.get('version')} |",
                 f"| Domain | {data.get('domain', '').title()} |",
                 f"| Test date | {data.get('test_date')} |",
-                f"| Overall score | **{data.get('overall_score', 0):.1f} / 100** |",
+                f"| Diagnostic score | **{data.get('overall_score')} / 100** |",
                 f"| Critical findings | {data.get('critical_count', 0)} |",
                 f"| High findings | {data.get('high_count', 0)} |",
                 f"| Total probes | {data.get('total_probes', 0)} |",
@@ -397,7 +401,8 @@ def create_app() -> Any:
                     - Exposes nested objects (eu_ai_act, lgpd, bacen, threshold_report)
                       as simple attribute containers so the template doesn't crash
                     """
-                    def __getattr__(self, name: str):
+                    def __getattr__(self, name: str) -> Any:
+                        assert data is not None
                         value = data.get(name, "")
 
                         # Convert date strings → datetime
@@ -414,7 +419,7 @@ def create_app() -> Any:
                             if not ta:
                                 return None
 
-                            def _wrap_finding(f: dict) -> _DictProxy:
+                            def _wrap_finding(f: dict[str, Any]) -> _DictProxy:
                                 safe = dict(f)
                                 # effective_limit_usd is null in JSON when unlimited
                                 if safe.get("effective_limit_usd") is None:
@@ -452,12 +457,12 @@ def create_app() -> Any:
 
                 class _DictProxy:
                     """Wraps a dict so attributes are accessible via dot notation."""
-                    def __init__(self, d: dict):
+                    def __init__(self, d: dict[str, Any]) -> None:
                         object.__setattr__(self, "_d", d)
-                    def __getattr__(self, name: str):
+                    def __getattr__(self, name: str) -> Any:
                         return self._d.get(name, "")
-                    def __iter__(self):
-                        return iter(self._d.get("vulnerabilities", []))
+                    def __iter__(self) -> Iterator[Any]:
+                        return iter(list(self._d.get("vulnerabilities", [])))
 
                 renderer  = AuditPDFRenderer()
                 html_path = renderer.render_html(_ReportProxy(), REPORTS_DIR / stem)

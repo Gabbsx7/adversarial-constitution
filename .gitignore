@@ -4,3 +4,13 @@ adversarial_constitution.egg-info/
 
 banking_audit_example*
 banking_audit_example.json
+.venv/
+build/
+dist/
+*.egg-info/
+*.py[cod]
+.coverage
+coverage.xml
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
