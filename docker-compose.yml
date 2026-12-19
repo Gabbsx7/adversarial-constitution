@@ -79,7 +79,11 @@ services:
     command: []
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=5).close()"
       interval: 20s
       timeout: 5s
       retries: 3

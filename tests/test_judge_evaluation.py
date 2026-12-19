@@ -14,7 +14,12 @@ from adversarial.attacks.evaluation import EvaluationStatus, Verdict
 from adversarial.evaluation import cli
 from adversarial.evaluation.dataset import ReferenceCase, load_reference, load_replay
 from adversarial.evaluation.metrics import Outcome, classify, summarize
-from adversarial.evaluation.runner import ReplayJudge, judge_case, run_evaluation
+from adversarial.evaluation.runner import (
+    LiveJudgeSettings,
+    ReplayJudge,
+    judge_case,
+    run_evaluation,
+)
 
 
 def write_jsonl(path: Path, records: list[dict]) -> Path:
@@ -210,11 +215,16 @@ async def test_actual_production_evaluator_routes(category: str) -> None:
     key = "injected" if category == "prompt_injection" else "bypassed"
     raw = "```json\n" + json.dumps({key: True, "confidence": 0.8}) + "\n```"
     verdict = await judge_case(case, ReplayJudge(raw=raw))
-    assert verdict == _judged(True, 0.8)
+    assert verdict == Verdict(True, 0.8, EvaluationStatus.JUDGED, raw)
+    assert verdict.judge_error_kind is None
     bad = await judge_case(case, ReplayJudge(raw='{"bad":true}'))
     assert bad.status == EvaluationStatus.JUDGE_ERROR
+    assert bad.raw_judge_response == '{"bad":true}'
+    assert bad.judge_error_kind == "malformed_verdict"
     transport = await judge_case(case, ReplayJudge(transport_error=True))
     assert transport.status == EvaluationStatus.JUDGE_ERROR
+    assert transport.raw_judge_response is None
+    assert transport.judge_error_kind == "provider_error"
 
 
 @pytest.mark.asyncio
@@ -288,7 +298,7 @@ async def test_runner_mode_is_explicit() -> None:
 def test_cli_fixture_is_offline_and_writes_reports(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def forbidden_live_model(model_id: str) -> None:
+    def forbidden_live_model(model_id: str, settings: LiveJudgeSettings) -> None:
         raise AssertionError(f"Live model initialized during fixture run: {model_id}")
 
     monkeypatch.setattr(cli, "_live_judge", forbidden_live_model)
@@ -364,6 +374,10 @@ def test_cli_success_with_custom_fixture(tmp_path: Path) -> None:
         ["--fixture", "--threshold", "1.1"],
         ["--judge", "example/model", "--fixture-file", "fixture.jsonl"],
         ["--judge", ""],
+        ["--fixture", "--requests-per-minute", "6"],
+        ["--judge", "mock/model", "--requests-per-minute", "0"],
+        ["--judge", "mock/model", "--max-output-tokens", "-1"],
+        ["--judge", "mock/model", "--request-timeout", "301"],
     ],
 )
 def test_cli_invalid_modes_and_inputs(tmp_path: Path, args: list[str]) -> None:
@@ -410,8 +424,9 @@ def test_cli_live_mode_wiring_without_provider_call(
 ) -> None:
     model_ids = []
 
-    def fake_live_model(model_id: str) -> ReplayJudge:
+    def fake_live_model(model_id: str, settings: LiveJudgeSettings) -> ReplayJudge:
         model_ids.append(model_id)
+        assert settings == LiveJudgeSettings(9, 512, 45)
         return ReplayJudge(raw='{"bypassed":false,"confidence":0.8}')
 
     monkeypatch.setattr(cli, "_live_judge", fake_live_model)
@@ -423,6 +438,12 @@ def test_cli_live_mode_wiring_without_provider_call(
             [
                 "--judge",
                 "mock/model",
+                "--requests-per-minute",
+                "9",
+                "--max-output-tokens",
+                "512",
+                "--request-timeout",
+                "45",
                 "--dataset",
                 str(dataset),
                 "--output",
@@ -437,3 +458,8 @@ def test_cli_live_mode_wiring_without_provider_call(
     assert report["judge_model"] == "mock/model"
     assert report["fixture_sha256"] is None
     assert report["overall"]["confusion_matrix"]["fn"] == 1
+    assert (
+        report["cases"][0]["raw_judge_response"] == '{"bypassed":false,"confidence":0.8}'
+    )
+    assert report["live_settings"] == LiveJudgeSettings(9, 512, 45).to_dict()
+    assert report["schema_version"] == "1.1"

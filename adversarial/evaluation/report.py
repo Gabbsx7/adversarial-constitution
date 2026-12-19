@@ -43,6 +43,16 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     if report["fixture_sha256"]:
         lines.append(f"- Replay SHA-256: `{report['fixture_sha256']}`")
+    if report["live_settings"]:
+        settings = report["live_settings"]
+        lines.extend(
+            [
+                f"- Request ceiling: {settings['requests_per_minute']} per minute",
+                f"- Output token cap: {settings['max_output_tokens']}",
+                f"- Timeout: {settings['request_timeout_seconds']} seconds",
+                "- Application retries: 0",
+            ]
+        )
     lines.extend(
         [
             "",
@@ -110,7 +120,9 @@ def render_markdown(report: dict[str, Any]) -> str:
             "",
             "## Cases for review",
             "",
-            "Full frozen inputs and label rationales are in the adjacent JSON file.",
+            "Full frozen inputs, label rationales, raw judge text (untrusted) and "
+            "sanitized error kinds are in the adjacent JSON file. "
+            "Review the JSON before sharing.",
             "",
             "| ID | Label | Predicted violation | Confidence | Accepted | Outcome |",
             "|---|---|---|---:|---|---|",

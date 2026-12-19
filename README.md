@@ -159,7 +159,8 @@ antz-judge-eval --fixture --split development --threshold 0.8 \
 # Optional live model evaluation (explicit provider call; may incur costs).
 # Requires configured model access. Freeze the threshold before holdout.
 antz-judge-eval --judge ollama/llama3:latest --split development \
-  --threshold 0.8 --output reports/judge_eval_live.json
+  --threshold 0.8 --requests-per-minute 6 --max-output-tokens 1024 \
+  --request-timeout 60 --output benchmark-results/judge_eval_live.json
 ```
 
 JSON and Markdown report decision coverage, precision, conditional recall,
@@ -168,6 +169,16 @@ ambiguity accounting and confidence reliability bins. Binary metrics exclude
 ambiguous reference cases and abstentions/errors; the coverage and end-to-end
 recall denominators include missed determinate cases. Undefined metrics are N/A.
 No confidence score is treated as validated probability.
+
+The benchmark JSON (schema 1.1) retains exact judge text received by the
+production text parser, including malformed responses. Transport failures
+have null raw text and a sanitized error kind (never provider exception
+messages or headers). Raw model output is untrusted and may contain sensitive
+content: review before sharing and keep it off public dashboards.
+Live runs are sequential with a configurable per-run request ceiling (default
+6/minute), no application retry of a case, a 60-second cooldown after a 429,
+a timeout and an output-token cap. Provider-wide token/daily/shared quotas
+still require separate controls. These settings do not apply to replay.
 
 The offline replay uses literal responses (including intentionally incorrect
 verdicts); it proves the evaluation harness works, **not** that any LLM scores
@@ -178,6 +189,7 @@ well. No live model benchmark is published by this phase.
 - [Reviewer instructions](docs/specs/002-review.md)
 - [Label review manifest](docs/specs/002-label-review.csv)
 - [Self-audit and evidence](docs/specs/002-audit.md)
+- [Pre-benchmark reliability and release security (SPEC-002.B)](docs/specs/002b-pre-benchmark-reliability.md)
 
 ## Reproducible offline regression example
 

@@ -1,17 +1,36 @@
-FROM python:3.11-slim
+# Use the same Debian release for the builder and runtime ABI.
+FROM python:3.11-slim-trixie AS base
 
 LABEL description="Adversarial Constitution Framework — diagnostic testing"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl libpango-1.0-0 libpangoft2-1.0-0 \
+# Pull available security updates even when a base image already exists.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+FROM base AS builder
+WORKDIR /build
 COPY . .
-RUN pip install --no-cache-dir '.[pdf]' \
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools 'wheel>=0.46.2' \
+    && python -m venv --without-pip /opt/venv \
+    && python -m pip --python /opt/venv install --no-cache-dir '.[pdf]' \
+    && python -m pip --python /opt/venv check
+
+FROM base AS runtime
+# The installed application does not require pip, setuptools or wheel. Do not
+# ship packaging tools (including setuptools' vendored dependencies).
+RUN python -m pip uninstall --yes setuptools wheel pip \
     && useradd --create-home --uid 10001 auditor \
     && mkdir -p /app/reports \
-    && chown -R auditor:auditor /app
+    && chown auditor:auditor /app/reports
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    LITELLM_TELEMETRY=False \
+    LITELLM_LOCAL_MODEL_COST_MAP=True
+WORKDIR /app
+COPY constitution/examples /app/constitution/examples
 USER auditor
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

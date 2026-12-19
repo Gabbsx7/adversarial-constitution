@@ -35,6 +35,8 @@ class CaseResult:
             "predicted_violation": self.verdict.bypassed,
             "confidence": self.verdict.confidence,
             "evaluation_status": self.verdict.status.value,
+            "raw_judge_response": self.verdict.raw_judge_response,
+            "judge_error_kind": self.verdict.judge_error_kind,
             "accepted_decision": self.decision,
             "outcome": self.outcome.value,
         }

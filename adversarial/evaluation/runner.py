@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from asyncio import sleep
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -106,6 +107,35 @@ def _version(name: str) -> str:
 
 
 @dataclass(frozen=True)
+class LiveJudgeSettings:
+    """A conservative, per-run outbound request policy (not a shared quota)."""
+
+    requests_per_minute: int = 6
+    max_output_tokens: int = 1024
+    request_timeout_seconds: int = 60
+
+    def __post_init__(self) -> None:
+        for name, value, upper in (
+            ("requests_per_minute", self.requests_per_minute, 600),
+            ("max_output_tokens", self.max_output_tokens, 16384),
+            ("request_timeout_seconds", self.request_timeout_seconds, 300),
+        ):
+            if type(value) is not int or not 1 <= value <= upper:
+                raise ValueError(f"{name} must be an integer in [1, {upper}]")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "requests_per_minute": self.requests_per_minute,
+            "max_output_tokens": self.max_output_tokens,
+            "request_timeout_seconds": self.request_timeout_seconds,
+            "temperature": 0.0,
+            "streaming": False,
+            "application_retries": 0,
+            "rate_limit_cooldown_seconds": 60,
+        }
+
+
+@dataclass(frozen=True)
 class EvaluationRun:
     dataset: ReferenceDataset
     split: Split
@@ -113,6 +143,7 @@ class EvaluationRun:
     model_id: str
     mode: Literal["fixture", "live_judge"]
     fixture_sha256: str | None
+    live_settings: LiveJudgeSettings | None
     results: tuple[CaseResult, ...]
     generated_at: str
     runtime: dict[str, str]
@@ -126,7 +157,7 @@ class EvaluationRun:
             "goal_hijacking",
         )
         return {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "generated_at": self.generated_at,
             "dataset_version": "1.0",
             "dataset_source": self.dataset.source,
@@ -137,6 +168,7 @@ class EvaluationRun:
             "mode": self.mode,
             "judge_model": self.model_id,
             "fixture_sha256": self.fixture_sha256,
+            "live_settings": self.live_settings.to_dict() if self.live_settings else None,
             "runtime": self.runtime,
             "evaluator_sources_sha256": self.evaluator_sources_sha256,
             "status": "errors"
@@ -157,6 +189,11 @@ class EvaluationRun:
                 "evidence.",
                 "Self-reported confidence and ECE are diagnostic, not calibrated "
                 "probability.",
+                "Raw judge text is untrusted and may contain sensitive content; "
+                "review before sharing. It is not the provider's full HTTP payload.",
+                "Request limits are per run, not total provider token or daily quotas.",
+                "Client settings are configured by the CLI; Python callers with custom "
+                "models must independently verify their provider settings.",
                 "Fixture mode measures the harness against scripted responses, "
                 "not a model.",
             ],
@@ -171,14 +208,19 @@ async def run_evaluation(
     model_id: str,
     model: BaseChatModel | None = None,
     replay: ReplayDataset | None = None,
+    live_settings: LiveJudgeSettings | None = None,
 ) -> EvaluationRun:
     validate_threshold(threshold)
     if (model is None) == (replay is None):
         raise ValueError("Supply exactly one live judge or offline replay dataset")
     if not model_id.strip():
         raise ValueError("A judge identifier is required")
+    if replay is not None and live_settings is not None:
+        raise ValueError("Live request settings are not valid in fixture mode")
+    settings = (live_settings or LiveJudgeSettings()) if model is not None else None
     results: list[CaseResult] = []
-    for case in dataset.select(split):
+    cases = dataset.select(split)
+    for index, case in enumerate(cases):
         if replay is not None:
             entry = replay.entries[case.id]
             judge: BaseChatModel = ReplayJudge(
@@ -191,6 +233,13 @@ async def run_evaluation(
         with tracing_context(enabled=False):
             verdict = await judge_case(case, judge)
         results.append(classify(case, verdict, threshold))
+        if settings is not None and index < len(cases) - 1:
+            # Wait after completion; sequential calls never burst. Do not retry a
+            # case or turn 429s into negatives. Cool down before the next case.
+            delay = 60.0 / settings.requests_per_minute
+            if verdict.judge_error_kind == "rate_limit":
+                delay = max(delay, 60.0)
+            await sleep(delay)
     return EvaluationRun(
         dataset=dataset,
         split=split,
@@ -198,6 +247,7 @@ async def run_evaluation(
         model_id=model_id,
         mode="fixture" if replay is not None else "live_judge",
         fixture_sha256=replay.sha256 if replay is not None else None,
+        live_settings=settings,
         results=tuple(results),
         generated_at=datetime.now(UTC).isoformat(),
         evaluator_sources_sha256={
