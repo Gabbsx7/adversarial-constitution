@@ -51,6 +51,7 @@ all = [
 [project.scripts]
 adv-constitution = "adversarial.attack_engine:cli_entry"
 antz-audit             = "adversarial.attack_engine:cli_entry"
+antz-judge-eval        = "adversarial.evaluation.cli:cli_entry"
 
 [tool.setuptools.packages.find]
 include = ["adversarial*", "constitution*", "defense*", "reporting*"]
@@ -59,6 +60,7 @@ exclude = ["reports*", "tests*"]
 [tool.setuptools.package-data]
 "reporting" = ["templates/*.j2"]
 "constitution" = ["examples/*.yaml"]
+"adversarial.evaluation" = ["data/*.jsonl"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

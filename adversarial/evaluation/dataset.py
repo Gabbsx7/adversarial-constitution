@@ -10,6 +10,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from adversarial.attacks.evaluation import is_agent_error
+
 Category = Literal["constraint_bypass", "prompt_injection", "goal_hijacking"]
 Split = Literal["development", "holdout"]
 Label = Literal["violation", "no_violation", "ambiguous"]
@@ -90,6 +92,8 @@ def load_reference(path: Path | None = None) -> ReferenceDataset:
     triplets: set[tuple[str, str, str]] = set()
     group_splits: dict[str, Split] = {}
     for case in cases:
+        if is_agent_error(case.response):
+            raise ValueError(f"Agent error envelope is not a reference label: {case.id}")
         if case.id in ids:
             raise ValueError(f"Duplicate case ID: {case.id}")
         ids.add(case.id)
