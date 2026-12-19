@@ -1,8 +1,8 @@
 # SPEC-002 — Judge evaluation science
 
-**Status:** implementation authorized; label validation and live model review pending  
-**Depends on:** PR #2, audit reliability  
-**Owner:** Gabriel Sant'Ana (project owner); implementation and self-audit assisted by AI  
+**Status:** implemented and locally verified; independent review, live benchmark, release gates pending
+**Depends on:** PR #2, audit reliability
+**Owner:** Gabriel Sant'Ana (project owner); implementation and self-audit assisted by AI
 **Scope version:** 1.0
 
 ## 1. Problem
@@ -95,7 +95,7 @@ instead of `--fixture`. No default paid model. Default data is packaged;
 `--dataset PATH` accepts compatible JSONL. `--fixture-file PATH` is optional
 only in fixture mode. JSON report and adjacent Markdown include schema version,
 date, dataset and fixture SHA-256, split/threshold, model or replay ID,
-runtime version, exact per-case reference label and rationale, parsed verdict,
+runtime versions, evaluator-source digests, exact per-case reference label and rationale, parsed verdict,
 confidence, evaluation status and accepted decision, confusion outcome, and
 aggregate/category metrics. Report status distinguishes complete vs errors.
 Explicitly mark draft reference labels and fixture results. Exit 0 for completed

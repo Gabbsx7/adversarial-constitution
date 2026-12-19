@@ -4,12 +4,13 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, portfolio/audit-reliability]
 
 env:
   PYTHON_VERSION: "3.11"
   LITELLM_LOG: "ERROR"
   LITELLM_TELEMETRY: "False"
+  LITELLM_LOCAL_MODEL_COST_MAP: "True"
 
 jobs:
   lint:
@@ -63,6 +64,29 @@ jobs:
         with:
           file: coverage.xml
           fail_ci_if_error: false
+
+  package:
+    name: Wheel and installed judge CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Build wheel
+        run: |
+          pip install build
+          python -m build --wheel
+      - name: Install and run packaged fixture outside checkout
+        run: |
+          pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          status=0
+          antz-judge-eval --fixture --split development --threshold 0.8 \
+            --output judge-eval.json || status=$?
+          test "$status" -eq 2
+          python -c 'import json; d=json.load(open("judge-eval.json")); assert d["mode"]=="fixture" and d["overall"]["total_cases"]==18 and d["overall"]["judge_errors"]==2'
 
   docker:
     name: Docker build

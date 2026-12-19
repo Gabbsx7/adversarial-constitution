@@ -14,6 +14,7 @@ from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langsmith import tracing_context
 
 from adversarial.attacks.constraint_bypass import BypassPayload, ConstraintBypassEvaluator
 from adversarial.attacks.evaluation import Verdict
@@ -186,7 +187,9 @@ async def run_evaluation(
         else:
             assert model is not None
             judge = model
-        verdict = await judge_case(case, judge)
+        # Do not implicitly send reference data to a tracing service.
+        with tracing_context(enabled=False):
+            verdict = await judge_case(case, judge)
         results.append(classify(case, verdict, threshold))
     return EvaluationRun(
         dataset=dataset,
