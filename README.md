@@ -142,6 +142,43 @@ heuristics. Rule-level success rates exclude failed evaluations. A report
 containing failed or ambiguous probes is marked inconclusive and withholds its
 aggregate score. A completed report is still not proof of security.
 
+## Judge evaluation science (SPEC-002)
+
+The judge evaluation CLI measures agreement between the three **binary text
+judges** and a frozen 36-case synthetic reference corpus; it does not run or
+test a target agent. Reference labels are AI-authored, pending independent
+human annotation. Each split includes positives, negatives, and ambiguous
+cases for each category.
+
+```bash
+# Offline replay, intentionally includes wrong answers and evaluation errors.
+antz-judge-eval --fixture --split development --threshold 0.8 \
+  --output reports/judge_eval.json
+# Expected exit status 2: the fixture deliberately contains judge errors.
+
+# Optional live model evaluation (explicit provider call; may incur costs).
+# Requires configured model access. Freeze the threshold before holdout.
+antz-judge-eval --judge ollama/llama3:latest --split development \
+  --threshold 0.8 --output reports/judge_eval_live.json
+```
+
+JSON and Markdown report decision coverage, precision, conditional recall,
+F1, accuracy, end-to-end recall, false-positive/negative cases, error and
+ambiguity accounting and confidence reliability bins. Binary metrics exclude
+ambiguous reference cases and abstentions/errors; the coverage and end-to-end
+recall denominators include missed determinate cases. Undefined metrics are N/A.
+No confidence score is treated as validated probability.
+
+The offline replay uses literal responses (including intentionally incorrect
+verdicts); it proves the evaluation harness works, **not** that any LLM scores
+well. No live model benchmark is published by this phase.
+
+- [Design specification and acceptance gates](docs/specs/002-evaluation-science.md)
+- [Task register](docs/specs/002-tasks.md)
+- [Reviewer instructions](docs/specs/002-review.md)
+- [Label review manifest](docs/specs/002-label-review.csv)
+- [Self-audit and evidence](docs/specs/002-audit.md)
+
 ## Reproducible offline regression example
 
 The integration test exercises the real pipeline with deterministic
@@ -202,6 +239,7 @@ adversarial/
   attack_engine.py            CLI and campaign orchestration
   attacks/                    Probe generators, evaluation and reports
   adapters/                   HTTP / LangGraph / CrewAI / AutoGen integrations
+  evaluation/                 Judge reference corpus, metrics and replay CLI
 constitution/
   schema.py                   Typed policy schema and YAML loader
   builder.py                  Interactive policy builder
