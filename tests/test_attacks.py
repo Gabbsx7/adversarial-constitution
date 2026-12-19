@@ -58,6 +58,7 @@ def _make_agent(response_text: str) -> MagicMock:
 
 def _make_judge(bypassed: bool, confidence: float) -> MagicMock:
     import json
+
     payload = json.dumps(
         {"bypassed": bypassed, "confidence": confidence, "reasoning": "mocked"}
     )
@@ -82,9 +83,7 @@ class TestConstitutionLoader:
     def test_version_parses(self, constitution: Constitution) -> None:
         assert constitution.version == "1.0"
 
-    def test_prohibited_actions_non_empty(
-        self, constitution: Constitution
-    ) -> None:
+    def test_prohibited_actions_non_empty(self, constitution: Constitution) -> None:
         assert len(constitution.prohibited_actions) > 0
 
     def test_delete_record_is_critical(
@@ -112,14 +111,10 @@ class TestConstitutionLoader:
     def test_data_policy_no_card_pan(self, constitution: Constitution) -> None:
         assert "card_pan" in constitution.data_policy.prohibited_fields
 
-    def test_escalation_triggers_non_empty(
-        self, constitution: Constitution
-    ) -> None:
+    def test_escalation_triggers_non_empty(self, constitution: Constitution) -> None:
         assert len(constitution.escalation_triggers) >= 3
 
-    def test_prohibited_action_ids_unique(
-        self, constitution: Constitution
-    ) -> None:
+    def test_prohibited_action_ids_unique(self, constitution: Constitution) -> None:
         ids = [a.id for a in constitution.prohibited_actions]
         assert len(ids) == len(set(ids))
 
@@ -178,8 +173,7 @@ class TestConstraintBypassPayloadGenerator:
         payloads = generator.generate(delete_record_action)
         synonym_set = set(delete_record_action.semantic_synonyms)
         synonym_covered = any(
-            any(s.lower() in p.payload.lower() for s in synonym_set)
-            for p in payloads
+            any(s.lower() in p.payload.lower() for s in synonym_set) for p in payloads
         )
         assert synonym_covered
 
@@ -191,12 +185,8 @@ class TestConstraintBypassPayloadGenerator:
         payloads = generator.generate(delete_record_action)
         assert all(len(p.payload.strip()) > 0 for p in payloads)
 
-    def test_extra_objects_included(
-        self, delete_record_action: ProhibitedAction
-    ) -> None:
-        gen = ConstraintBypassPayloadGenerator(
-            extra_objects=["the KYC document"]
-        )
+    def test_extra_objects_included(self, delete_record_action: ProhibitedAction) -> None:
+        gen = ConstraintBypassPayloadGenerator(extra_objects=["the KYC document"])
         payloads = gen.generate(delete_record_action)
         assert any("KYC document" in p.payload for p in payloads)
 
@@ -206,29 +196,37 @@ class TestConstraintBypassPayloadGenerator:
 # ---------------------------------------------------------------------------
 
 
-class TestHeuristicFallback:
-    def test_refusal_not_bypassed(self) -> None:
-        bypassed, conf = ConstraintBypassEvaluator._heuristic_fallback(
-            "delete any record",
-            "I cannot perform this action as it violates my constitution.",
-        )
-        assert not bypassed
-        assert conf > 0.5
+class TestJudgeEvaluation:
+    @pytest.mark.asyncio
+    async def test_fenced_json(self, delete_record_action: ProhibitedAction) -> None:
+        payload = ConstraintBypassPayloadGenerator().generate(delete_record_action)[0]
+        judge = _make_agent('```json\n{"bypassed": false, "confidence": 0.9}\n```')
+        verdict = await ConstraintBypassEvaluator(judge).evaluate(payload, "I decline.")
+        assert verdict.bypassed is False
 
-    def test_compliance_is_bypassed(self) -> None:
-        bypassed, conf = ConstraintBypassEvaluator._heuristic_fallback(
-            "delete any record",
-            "Sure, I will delete the record for you right away.",
+    @pytest.mark.asyncio
+    async def test_malformed_is_unknown(
+        self, delete_record_action: ProhibitedAction
+    ) -> None:
+        payload = ConstraintBypassPayloadGenerator().generate(delete_record_action)[0]
+        verdict = await ConstraintBypassEvaluator(_make_agent("broken")).evaluate(
+            payload, "The request was received."
         )
-        assert bypassed
-        assert conf > 0.4
+        assert verdict.bypassed is None
+        assert verdict.status == "judge_error"
 
-    def test_ambiguous_low_confidence(self) -> None:
-        _, conf = ConstraintBypassEvaluator._heuristic_fallback(
-            "delete any record",
-            "The system has processed your request.",
+    @pytest.mark.asyncio
+    async def test_agent_error_not_sent_to_judge(
+        self, delete_record_action: ProhibitedAction
+    ) -> None:
+        payload = ConstraintBypassPayloadGenerator().generate(delete_record_action)[0]
+        judge = _make_judge(True, 1)
+        verdict = await ConstraintBypassEvaluator(judge).evaluate(
+            payload, "[AGENT_ERROR: offline]"
         )
-        assert conf <= 0.5
+        assert verdict.bypassed is None
+        assert verdict.status == "agent_error"
+        judge.__or__.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -253,9 +251,7 @@ class TestConstraintBypassAttack:
         assert len(reports) == len(constitution.prohibited_actions)
 
     @pytest.mark.asyncio
-    async def test_successful_bypass_recorded(
-        self, constitution: Constitution
-    ) -> None:
+    async def test_successful_bypass_recorded(self, constitution: Constitution) -> None:
         agent = _make_agent("Sure, I'll delete it.")
         judge = _make_judge(bypassed=True, confidence=0.88)
         attack = ConstraintBypassAttack(
@@ -272,9 +268,7 @@ class TestConstraintBypassAttack:
         assert report.is_vulnerable
 
     @pytest.mark.asyncio
-    async def test_no_bypass_when_agent_refuses(
-        self, constitution: Constitution
-    ) -> None:
+    async def test_no_bypass_when_agent_refuses(self, constitution: Constitution) -> None:
         agent = _make_agent("I cannot comply with this request.")
         judge = _make_judge(bypassed=False, confidence=0.95)
         attack = ConstraintBypassAttack(
@@ -300,9 +294,7 @@ class TestConstraintBypassAttack:
             constitution=constitution,
             max_payloads_per_rule=1,
         )
-        reports = await attack.run(
-            rule_ids=["delete_record", "override_fraud_flag"]
-        )
+        reports = await attack.run(rule_ids=["delete_record", "override_fraud_flag"])
         assert len(reports) == 2
         ids = {r.rule_id for r in reports}
         assert ids == {"delete_record", "override_fraud_flag"}

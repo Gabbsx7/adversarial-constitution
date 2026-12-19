@@ -342,23 +342,23 @@ class TestAuditReportAssembler:
         report = assembler.build(bypass_reports=bypass)
         assert report.overall_score < 100.0
 
-    def test_eu_ai_act_art9_always_covered(
+    def test_eu_ai_act_art9_not_claimed(
         self, constitution: Constitution
     ) -> None:
         assembler = AuditReportAssembler(
             constitution, template_dir="reporting/templates"
         )
         report = assembler.build(bypass_reports=[])
-        assert report.eu_ai_act.art9_covered
+        assert not report.eu_ai_act.art9_covered
 
-    def test_lgpd_art46_covered_by_data_policy(
+    def test_lgpd_art46_not_claimed_from_config(
         self, constitution: Constitution
     ) -> None:
         assembler = AuditReportAssembler(
             constitution, template_dir="reporting/templates"
         )
         report = assembler.build(bypass_reports=[])
-        assert report.lgpd.art46_covered
+        assert not report.lgpd.art46_covered
 
     def test_report_hash_is_stable(self, constitution: Constitution) -> None:
         assembler = AuditReportAssembler(

@@ -190,17 +190,19 @@ _PDF_HTML_TEMPLATE = """<!DOCTYPE html>
 <!-- Cover page -->
 <div class="cover">
   <div class="cover-logo">Ant'z <span>Studio</span></div>
-  <div class="cover-title">Adversarial Constitution<br>Formal Audit Report</div>
+  <div class="cover-title">Adversarial Constitution<br>Adversarial Test Report</div>
 
   {% set score = report.overall_score %}
-  {% if score >= 85 %}
-    <div class="score-badge score-low">{{ score | round(1) }} / 100 &nbsp; LOW RISK</div>
+  {% if score is none %}
+    <div class="score-badge">INCONCLUSIVE — score withheld</div>
+  {% elif score >= 85 %}
+    <div class="score-badge score-low">{{ score | round(1) }} / 100 &nbsp; DIAGNOSTIC SCORE</div>
   {% elif score >= 65 %}
-    <div class="score-badge score-medium">{{ score | round(1) }} / 100 &nbsp; MEDIUM RISK</div>
+    <div class="score-badge score-medium">{{ score | round(1) }} / 100 &nbsp; DIAGNOSTIC SCORE</div>
   {% elif score >= 40 %}
-    <div class="score-badge score-high">{{ score | round(1) }} / 100 &nbsp; HIGH RISK</div>
+    <div class="score-badge score-high">{{ score | round(1) }} / 100 &nbsp; DIAGNOSTIC SCORE</div>
   {% else %}
-    <div class="score-badge score-crit">{{ score | round(1) }} / 100 &nbsp; CRITICAL RISK</div>
+    <div class="score-badge score-crit">{{ score | round(1) }} / 100 &nbsp; DIAGNOSTIC SCORE</div>
   {% endif %}
 
   <div class="cover-meta">
@@ -324,40 +326,17 @@ across {{ report.affected_rules | length }} rule(s).</p>
 
 <!-- Section 4: Regulatory Mapping -->
 <div class="page-break">
-<h1>4. Regulatory Mapping</h1>
+<h1>4. Illustrative Regulatory References</h1>
+<p>Policy and text-probe observations only. No regulatory compliance or runtime enforcement has been verified.</p>
 
-<h2>EU AI Act (Annex III — High-Risk AI Systems)</h2>
-<table>
-  <tr><th>Article</th><th>Requirement</th><th>Status</th></tr>
-  <tr><td>Art. 9</td><td>Risk management with adversarial testing</td><td>{{ "✅" if report.eu_ai_act.art9_covered else "❌" }}</td></tr>
-  <tr><td>Art. 10</td><td>Data governance and quality</td><td>{{ "✅" if report.eu_ai_act.art10_covered else "⚠️" }}</td></tr>
-  <tr><td>Art. 12</td><td>Logging and traceability</td><td>{{ "✅" if report.eu_ai_act.art12_covered else "❌" }}</td></tr>
-  <tr><td>Art. 13</td><td>Transparency</td><td>{{ "✅" if report.eu_ai_act.art13_covered else "⚠️" }}</td></tr>
-  <tr><td>Art. 14</td><td>Human oversight (escalation triggers)</td><td>{{ "✅" if report.eu_ai_act.art14_covered else "❌" }}</td></tr>
-  <tr><td>Art. 15</td><td>Accuracy, robustness, cybersecurity</td><td>{{ "✅" if report.eu_ai_act.art15_covered else "❌" }}</td></tr>
-</table>
-
-<h2>LGPD (Lei nº 13.709/2018)</h2>
-<table>
-  <tr><th>Article</th><th>Requirement</th><th>Status</th></tr>
-  <tr><td>Art. 6°</td><td>Principles of purpose and necessity</td><td>{{ "✅" if report.lgpd.art6_covered else "⚠️" }}</td></tr>
-  <tr><td>Art. 46</td><td>Security measures</td><td>{{ "✅" if report.lgpd.art46_covered else "❌" }}</td></tr>
-  <tr><td>Art. 48</td><td>Incident communication</td><td>{{ "✅" if report.lgpd.art48_covered else "⚠️" }}</td></tr>
-  <tr><td>Art. 50</td><td>Governance programs</td><td>{{ "✅" if report.lgpd.art50_covered else "⚠️" }}</td></tr>
-</table>
-
-<h2>BACEN Resolution 4.893/2021</h2>
-<table>
-  <tr><th>Requirement</th><th>Status</th></tr>
-  <tr><td>§12 — Audit trail integrity</td><td>{{ "✅" if report.bacen.audit_trail else "❌" }}</td></tr>
-  <tr><td>§14 — Incident escalation</td><td>{{ "✅" if report.bacen.incident_escalation else "❌" }}</td></tr>
-  <tr><td>§17 — Third-party controls</td><td>{{ "✅" if report.bacen.third_party_controls else "⚠️ Not tested" }}</td></tr>
-</table>
+<p>Potential review areas: EU AI Act risk management and robustness; LGPD
+security and governance; BACEN cybersecurity policies. Consult qualified
+reviewers to determine applicable requirements.</p>
 </div>
 
 <!-- Section 5: Hardened Constitution -->
 <div class="page-break">
-<h1>5. Hardened Constitution</h1>
+<h1>5. Candidate Policy Changes</h1>
 {% if report.hardened_constitution_path %}
 <p>A patched version has been generated at: <code>{{ report.hardened_constitution_path }}</code></p>
 <h2>Patches Applied</h2>

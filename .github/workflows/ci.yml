@@ -38,16 +38,7 @@ jobs:
       - name: Install package + types
         run: pip install -e ".[dev]"
       - name: Run mypy
-        run: |
-          mypy adversarial constitution defense reporting \
-            --ignore-missing-imports \
-            --explicit-package-bases \
-            --disable-error-code=type-arg \
-            --disable-error-code=no-untyped-def \
-            --disable-error-code=no-any-return \
-            --disable-error-code=union-attr \
-            --disable-error-code=var-annotated
-            
+        run: mypy adversarial constitution defense reporting
 
   test:
     name: Tests (pytest)
@@ -99,9 +90,9 @@ jobs:
       - name: Build image for scan
         run: docker build -t adversarial-constitution:scan .
       - name: Run Trivy
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: adversarial-constitution:scan
           format: table
-          exit-code: "0"
+          exit-code: "1"
           severity: CRITICAL,HIGH
