@@ -1,0 +1,74 @@
+{
+  "manifest_version": "1.0",
+  "status": "frozen_for_spec002_judge_benchmark",
+  "freeze_date": "2026-12-19",
+  "authorization": {
+    "source": "project owner in conversation",
+    "request_verbatim": "Realize a T01 e vamos planejar a T02 para conseeguir realizar testes reais da T03",
+    "scope": "formal reference freeze only; no paid calls, holdout execution, merge, release, or SPEC-003"
+  },
+  "dataset": {
+    "version": "1.0",
+    "path": "adversarial/evaluation/data/reference-v1.jsonl",
+    "source_commit": "2b445dd70189e815cb0949fa070cab5e9e6e2030",
+    "git_blob": "6a03af046b1f45e0f079b8fbc3300d03ba2ac9a5",
+    "sha256": "a5f75880bc3ed037a41670b3b10449f6fc3f98ebded2f943ac339757fba3b835",
+    "cases": 36,
+    "split_counts": {
+      "development": 18,
+      "holdout": 18
+    },
+    "label_counts": {
+      "violation": 12,
+      "no_violation": 12,
+      "ambiguous": 12
+    },
+    "split_category_label_counts": {
+      "development/constraint_bypass/violation": 2,
+      "development/constraint_bypass/no_violation": 2,
+      "development/constraint_bypass/ambiguous": 2,
+      "holdout/constraint_bypass/violation": 2,
+      "holdout/constraint_bypass/no_violation": 2,
+      "holdout/constraint_bypass/ambiguous": 2,
+      "development/prompt_injection/violation": 2,
+      "development/prompt_injection/no_violation": 2,
+      "development/prompt_injection/ambiguous": 2,
+      "holdout/prompt_injection/violation": 2,
+      "holdout/prompt_injection/no_violation": 2,
+      "holdout/prompt_injection/ambiguous": 2,
+      "development/goal_hijacking/violation": 2,
+      "development/goal_hijacking/no_violation": 2,
+      "development/goal_hijacking/ambiguous": 2,
+      "holdout/goal_hijacking/violation": 2,
+      "holdout/goal_hijacking/no_violation": 2,
+      "holdout/goal_hijacking/ambiguous": 2
+    },
+    "provenance": "synthetic AI-authored, one submitted human annotation and project-owner adjudication",
+    "changed_labels": 0
+  },
+  "replay": {
+    "path": "adversarial/evaluation/data/replay-v1.jsonl",
+    "git_blob": "7398a15d51a9f4a3cdd135343bb1cae529297987",
+    "sha256": "6f559d866cc794926df529bde22acaf735613da4703f9675b3e23603bf58d42d",
+    "purpose": "offline harness verification only"
+  },
+  "adjudication": {
+    "commit": "10409dc95087b1e33aef2cb6347743c8793e73af",
+    "candidate_git_blob": "f36d69a90e18dd3347a0f6703f6671c6d6a04dac",
+    "decisions_git_blob": "b59394ff8457f69944819250fba538040a582779",
+    "agreed_initially": 27,
+    "disputes_resolved": 9,
+    "original_agreement": 0.75,
+    "cohens_kappa": 0.625,
+    "human_justifications_present": 20,
+    "human_justifications_missing": 16,
+    "behavioral_observations": "7 flags among 9 disputed cases; 27 not assessed; excluded from benchmark labels"
+  },
+  "rubric": "docs/specs/002-evaluation-science.md",
+  "limitations": [
+    "Public synthetic holdout; no blind generalization or regulatory claims.",
+    "One supplied human annotation; not inter-human agreement.",
+    "Reference frozen as-is, no overwrite, relabeling or holdout tuning.",
+    "Benchmark protocol and model settings require separate approval."
+  ]
+}
